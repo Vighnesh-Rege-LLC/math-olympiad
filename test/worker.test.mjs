@@ -107,6 +107,13 @@ test('codes: nothing is sent to non-buyers, five wrong tries burn a code', async
   assert.equal((await post('/api/auth/verify', { email: 'buyer@example.com', code })).status, 400);
 });
 
+test('sign-in emails stop at the daily cap, purchases included', async () => {
+  env.CODE_DAILY_CAP = '2';
+  for (let i = 1; i <= 4; i++) await hook('transaction.completed', txn(txnId(i)));
+  assert.equal(m.mail.length, 2);
+  assert.equal((await post('/api/auth/code', { email: 'buyer@example.com' })).status, 429);
+});
+
 test('without secrets there is no paywall and everything is open', async () => {
   delete env.PADDLE_WEBHOOK_SECRET;
   const me = (await call('/api/me')).body;

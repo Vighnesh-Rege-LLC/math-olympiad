@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Switch Paddle from sandbox to live. Run once Paddle has approved the live account.
 # Usage: deploy/go-live.sh pri_LIVE_PRICE_ID
-# First, in the LIVE Paddle dashboard: set the Default payment link to https://math.olympiad.vighneshrege.com,
-# add the webhook https://math.olympiad.vighneshrege.com/api/paddle/webhook
+# The Paddle and Resend accounts are shared with Chess Tutor: add new items only, never edit or revoke its
+# webhook, keys, token or price, and leave an existing Default payment link as it is.
+# First, in the LIVE Paddle dashboard: have https://math.olympiad.vighneshrege.com approved, add the webhook https://math.olympiad.vighneshrege.com/api/paddle/webhook
 # (transaction.completed, adjustment.created, adjustment.updated), and have the live
 # client-side token, API key and webhook secret ready to paste into the terminal.
 set -euo pipefail
@@ -14,7 +15,7 @@ rm -f wrangler.jsonc.bak
 grep -n '"PADDLE_' wrangler.jsonc
 npm test
 echo "Paste each LIVE secret when asked (they replace the sandbox ones):"
-for s in PADDLE_CLIENT_TOKEN PADDLE_API_KEY PADDLE_WEBHOOK_SECRET; do npx wrangler secret put "$s"; done
+for s in PADDLE_CLIENT_TOKEN PADDLE_API_KEY PADDLE_WEBHOOK_SECRET; do npx wrangler secret put "$s" --name math-olympiad; done
 npx wrangler d1 migrations apply math-olympiad --remote
 npm run deploy
 git add wrangler.jsonc && git commit -m "Paddle: switch to live" && git push

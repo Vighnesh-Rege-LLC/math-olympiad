@@ -3,11 +3,11 @@
 Updated: 2026-12-05
 
 ## Done
+- Guarded Chess Tutor's shared accounts: low email cap, Paddle setup is add-only
 - Paddle one-time purchase built and deployed (sandbox); hidden until secrets and price id are set
 - Moved to math.olympiad.vighneshrege.com; old .apps address redirects and carries progress
 - Added STATUS.md and the rule to keep it current
 - Problem screen v2: header icons, hint overlay, Done menu, one-line toolbar, scrollable pad, collapsing question
-- Working area: draw and type on one surface, MathLive math keyboard, hint sheet
 
 ## In progress
 - Paywall waiting for sandbox price id and four secrets

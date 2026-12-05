@@ -54,7 +54,8 @@ async function recordPurchase(env, d) {
   const mail = String(email).toLowerCase();
   const ins = await env.DB.prepare('INSERT INTO purchases(txn_id,email,env,customer_id,status,amount,currency,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(txn_id) DO NOTHING')
     .bind(d.id, mail, paddleEnv(env), d.customer_id || null, 'paid', d.details?.totals?.total || null, d.currency_code || null, Date.now()).run();
-  if (ins.meta.changes) await sendCode(env, mail, '').catch(() => {}); // the payer gets a sign-in code straight away; best effort
+  // the payer gets a sign-in code straight away; best effort, and never past the daily cap
+  if (ins.meta.changes && (await sentToday(env)) < dailyCap(env)) await sendCode(env, mail, '').catch(() => {});
   return null;
 }
 
@@ -98,11 +99,15 @@ async function webhook(req, env) {
   return json({ ok: true, ignored: ev.event_type || true });
 }
 
+// The Resend account is shared with other apps, so this one limits itself.
+const dailyCap = (env) => Number(env.CODE_DAILY_CAP || 20);
+const sentToday = async (env) => (await env.DB.prepare('SELECT COUNT(*) n FROM login_codes WHERE created_at>?').bind(Date.now() - DAY).first()).n;
+
 async function sendCode(env, email, ip) {
   const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
   const now = Date.now();
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM login_codes WHERE expires_at<?').bind(now - DAY),
+    env.DB.prepare('DELETE FROM login_codes WHERE created_at<?').bind(now - DAY), // used codes stay a day so they count
     env.DB.prepare('INSERT INTO login_codes(email,ip,code_hash,expires_at,created_at) VALUES(?,?,?,?,?)').bind(email, ip || null, await sha(email + ':' + code), now + 10 * 60e3, now),
   ]);
   const r = await fetch(env.RESEND_API_URL || 'https://api.resend.com/emails', {
@@ -124,7 +129,7 @@ async function codeRequest(req, env) {
   const now = Date.now();
   const day = await env.DB.prepare("SELECT SUM(ip=? AND ip<>'') i, COUNT(*) d FROM login_codes WHERE created_at>?").bind(ip, now - DAY).first();
   const hour = await env.DB.prepare('SELECT COUNT(*) n FROM login_codes WHERE email=? AND created_at>?').bind(email, now - 3600e3).first();
-  if (hour.n >= 5 || (day.i || 0) >= 20 || day.d >= Number(env.CODE_DAILY_CAP || 90)) return json({ error: 'too many' }, 429);
+  if (hour.n >= 5 || (day.i || 0) >= 20 || day.d >= dailyCap(env)) return json({ error: 'too many' }, 429);
   // always answer ok, so the response never reveals whether an email has bought
   if ((await hasPaidEmail(env, email)) && !(await sendCode(env, email, ip))) return json({ error: 'send failed' }, 502);
   return json({ ok: true });

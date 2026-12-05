@@ -6,11 +6,14 @@ New database migrations are applied by hand: `npx wrangler d1 migrations apply m
 ## Paywall
 Free: every MathNet-derived problem and the 30 easiest originals (`build.mjs`). Locked: technique chapters and other originals; they ship only inside the Worker (`worker/paid.json`, generated).
 It appears only when `PADDLE_PRICE_ID` (in `wrangler.jsonc`) and the secrets `PADDLE_CLIENT_TOKEN`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `RESEND_API_KEY` are all set. Otherwise everything is open.
-Secrets: `npx wrangler secret put NAME`.
+Secrets: `npx wrangler secret put NAME --name math-olympiad`.
+
+## Shared with Chess Tutor
+One Paddle account and one Resend account serve both apps. Only add new items: never edit, rotate or delete Chess Tutor's webhook, API key, client token, price or Default payment link (set the link only if it is empty). `CODE_DAILY_CAP` keeps this app from using up the email quota.
 
 ## Going live
 Before: lawyer review of terms, refund and privacy pages; settle the MathNet copyright question (LICENSES.md).
-1. Live Paddle dashboard: product and $9 one-time price, Default payment link `https://math.olympiad.vighneshrege.com`, website approval, webhook `/api/paddle/webhook` (transaction.completed, adjustment.created, adjustment.updated), client-side token, API key (transaction.read, customer.read).
+1. Live Paddle dashboard: product and $9 one-time price, Default payment link (only if empty), website approval for `https://math.olympiad.vighneshrege.com`, webhook `/api/paddle/webhook` (transaction.completed, adjustment.created, adjustment.updated), client-side token, API key (transaction.read, customer.read).
 2. `deploy/go-live.sh pri_<live price id>`: sets `PADDLE_ENV=live`, the price id and the three live secrets, tests, deploys, pushes.
 3. Buy once with a real card and confirm the chapters unlock and the code email arrives. Refund it in Paddle and confirm they relock when you return to the tab.
 

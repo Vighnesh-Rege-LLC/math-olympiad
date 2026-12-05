@@ -16,6 +16,8 @@
     "PADDLE_ENV": "sandbox",
     "PADDLE_PRICE_ID": "",
     "PRICE_LABEL": "$9",
+    // Sign-in emails per day. Keep low: the Resend quota is shared with other apps.
+    "CODE_DAILY_CAP": "20",
     "MAIL_FROM": "Math Olympiad <noreply@mail.vighneshrege.com>"
   },
   "observability": { "enabled": true },
