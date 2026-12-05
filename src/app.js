@@ -1,8 +1,9 @@
-import { load, save } from './store.js';
+import { load, save, onSave } from './store.js';
 import { pickNext, applyRating, mastery } from './select.js';
 import { rich } from './render.js';
 import { mountPad } from './pad.js';
 import { createPay } from './pay.js';
+import { createSync } from './sync.js';
 
 const app = document.getElementById('app');
 const GROUPS = ['Proof methods', 'Combinatorics', 'Number theory', 'Algebra', 'Inequalities', 'Geometry'];
@@ -35,6 +36,7 @@ const SHORT = {
 let data;
 let free;
 let pay;
+let sync;
 let S;
 let cleanup = null;
 const byId = {};
@@ -133,6 +135,7 @@ function viewWork(p, { play, rev, onRev, onRate }) {
     wrap.querySelector('h1').after(pill);
     const pick = (i) => {
       S.knob = i;
+      S.knobAt = Date.now();
       save(S);
       pill.dataset.knob = i;
       pill.setAttribute('aria-label', `Difficulty: ${LEVELS[i]}`);
@@ -483,7 +486,18 @@ async function boot() {
   for (const [id, w] of Object.entries(S.w || {})) if (!w.s?.length && !(w.l || []).some((x) => x)) delete S.w[id];
   free = await (await fetch('/data.json')).json();
   let ready = false;
+  sync = createSync({
+    state: () => S,
+    apply: (merged) => {
+      Object.assign(S, merged);
+      save(S);
+      if (ready) render();
+    },
+    status: (text) => pay.syncStatus(text),
+  });
+  onSave(() => sync.queue());
   pay = createPay({
+    onUser: (email) => sync.user(email),
     onChange: (full, stateChanged) => {
       use(full);
       if (ready && stateChanged) render();

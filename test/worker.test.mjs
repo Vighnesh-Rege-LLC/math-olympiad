@@ -141,3 +141,21 @@ test('a buyer who is not the owner cannot read admin', async () => {
   env.PADDLE_PRICE_ID = 'pri_x';
   assert.equal((await call('/api/full')).status, 403);
 });
+
+test('sync: needs sign-in, versioned writes, size limit; deleting the account keeps the purchase', async () => {
+  await hook('transaction.completed', txn(txnId(1)));
+  assert.equal((await call('/api/sync')).status, 401);
+  const me = await signIn('buyer@example.com');
+  const put = (rev, data, headers = { 'x-tt': '1' }) => call('/api/sync', { method: 'PUT', body: JSON.stringify({ rev, data }), headers: { ...me, ...headers } });
+  assert.deepEqual((await call('/api/sync', { headers: me })).body, { rev: 0, data: null });
+  assert.equal((await put(0, { a: 1 }, {})).status, 403);
+  assert.equal((await put(0, { a: 1 })).body.rev, 1);
+  assert.equal((await put(1, { a: 2 })).body.rev, 2);
+  const stale = await put(1, { a: 3 });
+  assert.deepEqual([stale.status, stale.body.data.a], [409, 2]);
+  assert.equal((await put(2, { big: 'x'.repeat(300001) })).status, 413);
+  assert.equal((await call('/api/account', { method: 'DELETE', headers: { ...me, 'x-tt': '1' } })).status, 200);
+  assert.equal((await call('/api/sync', { headers: me })).status, 401);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM progress').get().n, 0);
+  assert.equal(rows().length, 1);
+});

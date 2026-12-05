@@ -15,12 +15,13 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const post = (path, body) =>
   fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-tt': '1' }, body: JSON.stringify(body || {}) });
 
-export function createPay({ onChange }) {
+export function createPay({ onChange, onUser }) {
   let me = null;
   let full = read(FULL);
   let state = '';
   let paddleReady = null;
   let run = 0;
+  let syncText = '';
 
   // what this browser shows: the real state, unless the owner is previewing the other one
   const mode = () => read(MODE);
@@ -52,6 +53,7 @@ export function createPay({ onChange }) {
       const changed = key !== state;
       state = key;
       onChange(view(), changed);
+      onUser(me.user?.email || null);
       return me;
     } catch {
       return null; // offline: keep what is cached
@@ -255,9 +257,23 @@ export function createPay({ onChange }) {
     const box = document.createElement('div');
     box.className = 'account';
     box.innerHTML = me.user
-      ? `<span>${esc(me.user.email)}</span>${me.owner ? `<a class="linkbtn" href="/admin">Admin${mode() ? ` · viewing as ${mode()}` : ''}</a>` : ''}<button class="linkbtn" type="button">Sign out</button>`
+      ? `<span>${esc(me.user.email)}</span><span class="syncstate" role="status">${esc(syncText)}</span>${me.owner ? `<a class="linkbtn" href="/admin">Admin${mode() ? ` · viewing as ${mode()}` : ''}</a>` : ''}<button class="linkbtn" type="button">Sign out</button>`
       : '<button class="linkbtn" type="button">Sign in</button>';
     box.querySelector('button').onclick = me.user ? signOut : () => signIn('');
+    if (me.user) {
+      const del = Object.assign(document.createElement('button'), { className: 'linkbtn', type: 'button', textContent: 'Delete account' });
+      del.dataset.act = 'delete';
+      del.onclick = async () => {
+        if (del.textContent === 'Delete account') return void (del.textContent = 'Tap again to delete');
+        try {
+          await fetch('/api/account', { method: 'DELETE', credentials: 'same-origin', headers: { 'x-tt': '1' } });
+        } catch {
+          return;
+        }
+        await refresh();
+      };
+      box.append(del);
+    }
     return box;
   }
   // a payment that was still unconfirmed when the page closed
@@ -266,5 +282,10 @@ export function createPay({ onChange }) {
     if (p && me?.paddle && !me.paid) confirm(p);
   }
 
-  return { refresh, resume, openUnlock, locked, accountEl, cached: view };
+  function syncStatus(text) {
+    syncText = text;
+    document.querySelectorAll('.syncstate').forEach((e) => (e.textContent = text));
+  }
+
+  return { syncStatus, refresh, resume, openUnlock, locked, accountEl, cached: view };
 }

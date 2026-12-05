@@ -134,3 +134,40 @@ for (const paywall of [true, false]) {
     await view('actual', paywall ? 28 : 0);
   });
 }
+
+test('progress follows the account to a second device; written work and content do not travel', async ({ page, browser }) => {
+  await webhook('transaction.completed', txn(txnId(9)));
+  const signIn = async (p) => {
+    await p.goto(app.url + '/#/techniques');
+    await p.locator('.account button', { hasText: 'Sign in' }).click();
+    await p.locator('.sheet input').fill(m.email);
+    await p.locator('.sheet form button').click();
+    await enterCode(p);
+    await p.locator('.sheet [data-close]').click();
+    await expect(p.locator('.syncstate')).toHaveText('Synced');
+  };
+  const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('olympiad-tutor:v1')));
+
+  await page.goto(app.url + '/');
+  await page.locator('[data-act="done"]').click();
+  await page.locator('.donemenu [data-rate="got"]').click();
+  const [solved] = Object.keys((await state(page)).p);
+  await signIn(page);
+
+  const other = await browser.newContext({ serviceWorkers: 'block' });
+  const second = await other.newPage();
+  await signIn(second);
+  await expect.poll(async () => (await state(second)).p[solved]?.status).toBe('retired');
+
+  // a rating made on the second device reaches the first when its tab returns
+  await second.goto(app.url + '/#/');
+  await second.locator('[data-act="done"]').click();
+  await second.locator('.donemenu [data-rate="later"]').click();
+  await expect.poll(() => Object.keys(JSON.parse(env.DB.raw.prepare('SELECT data FROM progress').get().data).p).length).toBe(2);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(async () => Object.keys((await state(page)).p).length).toBe(2);
+
+  const blob = JSON.parse(env.DB.raw.prepare('SELECT data FROM progress').get().data);
+  expect(Object.keys(blob).sort()).toEqual(['cue', 'knob', 'knobAt', 'level', 'p', 'seq', 't']);
+  await other.close();
+});

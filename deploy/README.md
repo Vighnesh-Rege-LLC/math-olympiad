@@ -8,6 +8,9 @@ Free: every MathNet-derived problem and the 30 easiest originals (`build.mjs`). 
 It appears only when `PADDLE_PRICE_ID` (in `wrangler.jsonc`) and the secrets `PADDLE_CLIENT_TOKEN`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `RESEND_API_KEY` are all set. Otherwise everything is open.
 Secrets: `npx wrangler secret put NAME --name math-olympiad`.
 
+## Sync
+Signed-in accounts (buyers and the owner) sync progress and ratings (`src/sync.js`, table `progress`). Written work stays on the device.
+
 ## Admin
 `/admin`, owner only (secret `OWNER_EMAIL`; needs `RESEND_API_KEY` for the sign-in code). View the app as Actual, Free or Paid on that browser, and see setup state and purchases.
 

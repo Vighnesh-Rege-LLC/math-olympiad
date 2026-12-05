@@ -5,6 +5,7 @@ import paidContent from './paid.json' with { type: 'json' };
 const enc = new TextEncoder();
 const SESS = 'mo_session';
 const DAY = 864e5;
+const MAX_BLOB = 300000;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
 const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -163,6 +164,23 @@ async function codeVerify(req, env, url) {
   return json({ ok: true }, 200, { 'set-cookie': setCookie(url, token, 90 * 86400) });
 }
 
+// One progress blob per account. A write must name the revision it was based on.
+async function sync(req, env, user) {
+  const read = () => env.DB.prepare('SELECT rev,data FROM progress WHERE user_id=?').bind(user.id).first();
+  const shape = (row) => ({ rev: row?.rev ?? 0, data: row ? JSON.parse(row.data) : null });
+  if (req.method === 'GET') return json(shape(await read()));
+  const text = await req.text();
+  if (text.length > MAX_BLOB) return json({ error: 'too large' }, 413);
+  let b;
+  try { b = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
+  if (!b || typeof b.rev !== 'number' || !b.data || typeof b.data !== 'object') return json({ error: 'bad body' }, 400);
+  const data = JSON.stringify(b.data);
+  const res = b.rev === 0
+    ? await env.DB.prepare('INSERT INTO progress(user_id,rev,data,updated_at) VALUES(?,1,?,?) ON CONFLICT(user_id) DO NOTHING').bind(user.id, data, Date.now()).run()
+    : await env.DB.prepare('UPDATE progress SET rev=rev+1,data=?,updated_at=? WHERE user_id=? AND rev=?').bind(data, Date.now(), user.id, b.rev).run();
+  return res.meta.changes ? json({ rev: b.rev + 1 }) : json({ error: 'conflict', ...shape(await read()) }, 409);
+}
+
 async function adminSummary(env) {
   const { results } = await env.DB.prepare('SELECT txn_id,email,env,status,amount,currency,created_at,refunded_at FROM purchases ORDER BY created_at DESC LIMIT 100').all();
   const setup = Object.fromEntries(['PADDLE_PRICE_ID', 'PADDLE_CLIENT_TOKEN', 'PADDLE_API_KEY', 'PADDLE_WEBHOOK_SECRET', 'RESEND_API_KEY'].map((k) => [k, !!env[k]]));
@@ -176,6 +194,18 @@ export default {
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
     const on = configured(env);
     const mail = !!env.RESEND_API_KEY; // sign-in works as soon as email does, even before buying is set up
+    if (p === '/api/sync' || p === '/api/account') {
+      const user = mail ? await userOf(req, env) : null;
+      if (!user) return json({ error: 'unauthorized' }, 401);
+      if (req.method !== 'GET' && req.headers.get('x-tt') !== '1') return json({ error: 'forbidden' }, 403);
+      if (p === '/api/sync' && (req.method === 'GET' || req.method === 'PUT')) return sync(req, env, user);
+      if (p === '/api/account' && req.method === 'DELETE') {
+        // purchases stay: they are the record of the sale and its refund state
+        await env.DB.batch(['DELETE FROM progress WHERE user_id=?', 'DELETE FROM sessions WHERE user_id=?', 'DELETE FROM users WHERE id=?'].map((q) => env.DB.prepare(q).bind(user.id)));
+        return json({ ok: true }, 200, { 'set-cookie': setCookie(url, '', 0) });
+      }
+      return json({ error: 'not found' }, 404);
+    }
     if (req.method === 'GET') {
       const user = mail ? await userOf(req, env) : null;
       const owner = !!user && isOwner(env, user.email);
