@@ -1,0 +1,17 @@
+# Deploy
+
+Live at https://math.olympiad.vighneshrege.com. Every push to `main` deploys via Workers Builds (`npm run build`, `npx wrangler deploy`). Manual: `npm run deploy`.
+New database migrations are applied by hand: `npx wrangler d1 migrations apply math-olympiad --remote`.
+
+## Paywall
+Free: every MathNet-derived problem and the 30 easiest originals (`build.mjs`). Locked: technique chapters and other originals; they ship only inside the Worker (`worker/paid.json`, generated).
+It appears only when `PADDLE_PRICE_ID` (in `wrangler.jsonc`) and the secrets `PADDLE_CLIENT_TOKEN`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `RESEND_API_KEY` are all set. Otherwise everything is open.
+Secrets: `npx wrangler secret put NAME`.
+
+## Going live
+Before: lawyer review of terms, refund and privacy pages; settle the MathNet copyright question (LICENSES.md).
+1. Live Paddle dashboard: product and $9 one-time price, Default payment link `https://math.olympiad.vighneshrege.com`, website approval, webhook `/api/paddle/webhook` (transaction.completed, adjustment.created, adjustment.updated), client-side token, API key (transaction.read, customer.read).
+2. `deploy/go-live.sh pri_<live price id>`: sets `PADDLE_ENV=live`, the price id and the three live secrets, tests, deploys, pushes.
+3. Buy once with a real card and confirm the chapters unlock and the code email arrives. Refund it in Paddle and confirm they relock when you return to the tab.
+
+Sandbox purchases never unlock anything once live. To go back, set `PADDLE_ENV` to `sandbox` and restore the sandbox price id and secrets.

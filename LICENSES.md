@@ -11,6 +11,11 @@ Checked 2026-10-31.
 | AoPS wiki/forum, MAA | Copyrighted | **Skip.** Not scraped. |
 | Ramp problems | Original, written for this project | Own work. |
 
+## Paid access
+- CC BY 4.0 forbids adding restrictions to the licensed material, so every MathNet-derived problem (with its hints and solution) stays free. Only original problems and the technique chapters are locked.
+- Settle the asserted-copyright question below before taking live payments.
+- This repository is public, so the locked content can be read here.
+
 ## Notes
 - The MathNet card says per-row fields `country`, `competition` and `booklet_source` identify rows where a national team asserts copyright. The parquet files we downloaded have no `booklet_source` column, so asserted-copyright rows cannot be filtered automatically. Every MathNet-derived problem keeps its country and contest, shown after the solution and on the Credits page. Before a public launch, contact the maintainer (shaden@mit.edu) to get the list of asserted-copyright contests and drop those.
 - MathNet solutions were not used verbatim. Of the 24 pilot problems, several official solutions had gaps or errors (an unjustified step, a missing case, a wrong edge case); all solutions here were rewritten and independently checked.

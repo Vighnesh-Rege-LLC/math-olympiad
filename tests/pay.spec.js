@@ -1,0 +1,113 @@
+import { test, expect } from '@playwright/test';
+import { startApp, d1 } from '../scripts/app-server.mjs';
+import { mocks, testEnv, sign, txn, txnId } from '../test/mocks.mjs';
+
+test.describe.configure({ mode: 'serial' });
+test.use({ serviceWorkers: 'block' });
+
+let app;
+let m;
+let env;
+test.beforeEach(async ({ page }) => {
+  m = mocks();
+  m.install();
+  env = testEnv(await d1());
+  app = await startApp(env);
+  // stand-in for Paddle.js: the test fires the checkout events itself
+  await page.route('https://cdn.paddle.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: `
+    window.Paddle={Environment:{set(){}},Initialize(o){window.paddleEvent=o.eventCallback},Checkout:{open(o){window.opened=o},close(){}}};` }));
+  await page.addInitScript(() => (window.PAY_POLL_MS = 20));
+});
+test.afterEach(async () => {
+  await app.close();
+  m.restore();
+});
+
+const sheet = (page, name) => page.locator(`.sheet[data-sheet="${name}"]`);
+const startCheckout = async (page) => {
+  await page.goto(app.url + '/#/techniques');
+  await page.locator('.head [data-unlock]').click();
+  await expect(sheet(page, 'unlock')).toContainText('$9');
+  await page.locator('[data-act="pay"]').click();
+  await page.waitForFunction(() => window.opened);
+};
+const complete = (page, n, email) =>
+  page.evaluate(([id, e]) => window.paddleEvent({ name: 'checkout.completed', data: { transaction_id: id, customer: { email: e } } }), [txnId(n), email]);
+const webhook = (event_type, data) => {
+  const body = JSON.stringify({ event_type, data });
+  return fetch(app.url + '/api/paddle/webhook', { method: 'POST', body, headers: { 'paddle-signature': sign(body) } });
+};
+const enterCode = async (page) => {
+  await expect(sheet(page, 'code')).toBeVisible();
+  await page.locator('.sheet input').fill(m.mail.at(-1).code);
+  await page.locator('.sheet form button').click();
+};
+
+test('locked, buy, code, unlocked; refund relocks when the tab returns', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(app.url + '/#/t/pigeonhole');
+  await expect(page.locator('.locked')).toBeVisible();
+  await expect(page.locator('.sec')).toHaveCount(0);
+
+  await startCheckout(page);
+  await complete(page, 1, 'buyer@example.com');
+  await expect(sheet(page, 'waiting')).toBeVisible();
+  m.txns.set(txnId(1), txn(txnId(1)));
+  await expect(sheet(page, 'code')).toContainText('buyer@example.com');
+  await enterCode(page);
+  await expect(sheet(page, 'done')).toBeVisible();
+  await page.locator('.sheet [data-close]').click();
+  await expect(page.locator('.tile .lock')).toHaveCount(0);
+  await page.goto(app.url + '/#/t/pigeonhole');
+  await expect(page.locator('.sec').first()).toBeVisible();
+
+  await webhook('adjustment.updated', { action: 'refund', status: 'approved', transaction_id: txnId(1) });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.locked')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('olympiad-tutor:full'))).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('not confirmed, then retry succeeds', async ({ page }) => {
+  await startCheckout(page);
+  await complete(page, 2, 'buyer@example.com');
+  await expect(sheet(page, 'unconfirmed')).toContainText(txnId(2));
+  m.txns.set(txnId(2), txn(txnId(2)));
+  await page.locator('[data-act="retry"]').click();
+  await expect(sheet(page, 'code')).toBeVisible();
+});
+
+test('paid with a different email than the signed-in account', async ({ page }) => {
+  // an earlier, refunded buyer who is still signed in
+  m.email = 'old@example.com';
+  await webhook('transaction.completed', txn(txnId(3)));
+  await page.goto(app.url + '/#/techniques');
+  await page.locator('.account button').click();
+  await page.locator('.sheet input').fill('old@example.com');
+  await page.locator('.sheet form button').click();
+  await enterCode(page);
+  await expect(sheet(page, 'done')).toBeVisible();
+  await webhook('adjustment.updated', { action: 'refund', status: 'approved', transaction_id: txnId(3) });
+  await page.goto('about:blank');
+
+  await startCheckout(page);
+  m.email = 'new@example.com';
+  m.txns.set(txnId(4), txn(txnId(4)));
+  await complete(page, 4, 'new@example.com');
+  await expect(sheet(page, 'wrongemail')).toContainText('new@example.com');
+  await expect(sheet(page, 'wrongemail')).toContainText('old@example.com');
+  await page.locator('[data-act="code"]').click();
+  await enterCode(page);
+  await expect(sheet(page, 'done')).toBeVisible();
+});
+
+test('checkout error shows a sheet; legal pages open', async ({ page }) => {
+  await startCheckout(page);
+  await page.evaluate(() => window.paddleEvent({ name: 'checkout.error' }));
+  await expect(sheet(page, 'error')).toBeVisible();
+  for (const p of ['terms', 'refund', 'privacy']) {
+    await page.goto(`${app.url}/${p}`);
+    await expect(page.locator('h1')).toBeVisible();
+  }
+});

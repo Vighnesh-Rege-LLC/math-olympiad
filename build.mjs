@@ -29,7 +29,19 @@ for (const f of readdirSync('node_modules/mathlive/fonts')) if (f.endsWith('.wof
 
 const techniques = JSON.parse(readFileSync('data/techniques.json', 'utf8'));
 const problems = JSON.parse(readFileSync('data/problems.json', 'utf8'));
-writeFileSync(join(out, 'data.json'), JSON.stringify({ techniques, problems }));
+// Free: every MathNet-derived problem (CC BY 4.0 forbids restricting it) plus the FREE_ORIGINALS easiest originals.
+// Everything else, including all technique chapters, ships only inside the Worker.
+const FREE_ORIGINALS = 30;
+const freeIds = new Set(problems.filter((p) => p.source.kind === 'original')
+  .sort((a, b) => a.difficulty - b.difficulty || a.id.localeCompare(b.id)).slice(0, FREE_ORIGINALS).map((p) => p.id));
+const isFree = (p) => p.source.kind !== 'original' || freeIds.has(p.id);
+const paid = { techniques, problems: problems.filter((p) => !isFree(p)) };
+writeFileSync(join(out, 'data.json'), JSON.stringify({
+  techniques: techniques.map(({ id, name, group, related }) => ({ id, name, group, related })),
+  problems: problems.filter(isFree),
+}));
+paid.v = createHash('sha1').update(JSON.stringify(paid)).digest('hex').slice(0, 10);
+writeFileSync('worker/paid.json', JSON.stringify(paid));
 
 const files = [];
 (function walk(d) {
@@ -41,6 +53,8 @@ const files = [];
 const hash = createHash('sha1');
 for (const f of files.sort()) hash.update(readFileSync(join(out, f)));
 const version = hash.digest('hex').slice(0, 10);
+// legal pages are served by address without .html, so they stay out of the offline precache
+for (const f of ['/terms.html', '/refund.html', '/privacy.html']) files.splice(files.indexOf(f), 1);
 const sw = readFileSync('src/sw.template.js', 'utf8')
   .replace('__VERSION__', version)
   .replace('__FILES__', JSON.stringify(['/', ...files]));

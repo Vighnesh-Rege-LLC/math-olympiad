@@ -6,3 +6,5 @@ pipeline/cache/
 dist/
 test-results/
 playwright-report/
+worker/paid.json
+.dev.vars

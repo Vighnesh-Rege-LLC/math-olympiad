@@ -1,8 +1,24 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "math-olympiad",
+  "main": "worker/index.js",
   "compatibility_date": "2026-10-01",
-  "assets": { "directory": "./dist" },
+  "workers_dev": false,
+  "preview_urls": false,
+  // npm run build writes dist/ and worker/paid.json (the locked content).
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "math-olympiad", "database_id": "7f998ba0-cc33-44e3-ad60-288fe4cbefea", "migrations_dir": "migrations" }
+  ],
+  // Secrets (wrangler secret put): PADDLE_CLIENT_TOKEN, PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, RESEND_API_KEY.
+  // The paywall appears only once all four and PADDLE_PRICE_ID are set.
+  "vars": {
+    "PADDLE_ENV": "sandbox",
+    "PADDLE_PRICE_ID": "",
+    "PRICE_LABEL": "$9",
+    "MAIL_FROM": "Math Olympiad <noreply@mail.vighneshrege.com>"
+  },
+  "observability": { "enabled": true },
   "routes": [
     { "pattern": "math.olympiad.vighneshrege.com", "custom_domain": true },
     // Old address: kept only so it can redirect to the new one.

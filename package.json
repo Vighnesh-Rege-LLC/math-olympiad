@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "serve": "node scripts/serve.mjs",
-    "test": "playwright test",
+    "test": "node build.mjs && node --test test/*.test.mjs && playwright test",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

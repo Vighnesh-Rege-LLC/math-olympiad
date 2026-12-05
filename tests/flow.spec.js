@@ -181,6 +181,7 @@ test('works offline after first load; layout fits; dark mode', async ({ page, co
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
+  await page.waitForLoadState('networkidle'); // let the entitlement check finish first
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.statement')).toBeVisible();
@@ -337,6 +338,7 @@ test('typing works offline after the first visit', async ({ page, context }) => 
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
+  await page.waitForLoadState('networkidle'); // let the entitlement check finish first
   await context.setOffline(true);
   await page.reload();
   await page.locator('[data-mode-btn="type"]').click();

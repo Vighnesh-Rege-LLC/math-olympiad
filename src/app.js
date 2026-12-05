@@ -2,6 +2,7 @@ import { load, save } from './store.js';
 import { pickNext, applyRating, mastery } from './select.js';
 import { rich } from './render.js';
 import { mountPad } from './pad.js';
+import { createPay } from './pay.js';
 
 const app = document.getElementById('app');
 const GROUPS = ['Proof methods', 'Combinatorics', 'Number theory', 'Algebra', 'Inequalities', 'Geometry'];
@@ -13,6 +14,7 @@ const BULB = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 const WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 16H3zM12 10v4M12 17h.01"/></svg>';
 const LATER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v6l4 2M4 12a8 8 0 1 0 2.3-5.7"/></svg>';
+const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>';
 const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 
 // glyph and short name shown on technique tiles
@@ -31,6 +33,8 @@ const SHORT = {
 };
 
 let data;
+let free;
+let pay;
 let S;
 let cleanup = null;
 const byId = {};
@@ -254,13 +258,21 @@ function dial(k, onPick) {
   return box;
 }
 
+function unlockButton() {
+  const b = $('<button class="btn primary unlockbtn" data-unlock type="button">Unlock</button>');
+  b.onclick = () => pay.openUnlock();
+  return b;
+}
+
 function viewProblems() {
   let p = S.cur && byId[S.cur.id] && S.p[S.cur.id]?.status !== 'retired' ? byId[S.cur.id] : null;
   if (!p) {
     p = pickNext(data.problems, S);
     if (!p) {
       const frag = document.createDocumentFragment();
-      frag.append(head('Problem'), $('<p class="empty">Every problem is retired.<br><a href="#/techniques">Review techniques</a></p>'));
+      const done = $(`<p class="empty">Every ${pay.locked() ? 'free ' : ''}problem is retired.<br><a href="#/techniques">Review techniques</a></p>`);
+      frag.append(head('Problem'), done);
+      if (pay.locked()) frag.append(unlockButton());
       return frag;
     }
     S.cur = { id: p.id, rev: 0 };
@@ -345,7 +357,8 @@ function viewHistory() {
 
 function viewTechniques() {
   const frag = document.createDocumentFragment();
-  frag.append(head('Techniques'));
+  frag.append(head('Techniques', null, pay.locked() ? '<button class="sticky" data-unlock type="button">Unlock</button>' : ''));
+  frag.querySelector('[data-unlock]')?.addEventListener('click', () => pay.openUnlock());
   frag.append($(`<p class="sub">${data.techniques.length} chapters</p>`));
   for (const g of GROUPS) {
     const items = data.techniques.filter((t) => t.group === g);
@@ -355,10 +368,13 @@ function viewTechniques() {
     items.forEach((t, i) => {
       const m = mastery(S, t.id);
       const ring = m == null ? '' : `<span class="ring" style="--p:${Math.max(8, Math.round(m * 100))}" role="img" aria-label="Mastery ${Math.round(m * 100)} percent"></span>`;
-      grid.append($(`<a class="tile k${(i % 4) + 1}" href="#/t/${t.id}"><span class="glyph" aria-hidden="true">${GLYPH[t.id] || '∑'}</span>${ring}<span class="pill">${shortName(t.id)}</span></a>`));
+      const lock = t.what ? '' : `<span class="lock" role="img" aria-label="Locked">${LOCK}</span>`;
+      grid.append($(`<a class="tile k${(i % 4) + 1}" href="#/t/${t.id}"><span class="glyph" aria-hidden="true">${GLYPH[t.id] || '∑'}</span>${t.what ? ring : lock}<span class="pill">${shortName(t.id)}</span></a>`));
     });
     frag.append(grid);
   }
+  const account = pay.accountEl();
+  if (account) frag.append(account);
   frag.append($('<a class="footer-link" href="#/credits">Credits</a>'));
   return frag;
 }
@@ -368,6 +384,13 @@ function viewTechnique(id) {
   const frag = document.createDocumentFragment();
   frag.append(head(t ? t.name : 'Technique', '#/techniques'));
   if (!t) return frag.append($('<p class="empty">Not found.</p>')), frag;
+
+  if (!t.what) {
+    const card = $(`<div class="locked">${LOCK}<p>Locked chapter</p></div>`);
+    if (pay.locked()) card.append(unlockButton());
+    frag.append(card);
+    return frag;
+  }
 
   const sec = (title, inner) => $(`<section class="sec"><h2>${title}</h2>${inner}</section>`);
   const list = (items) => `<ul>${items.map((x) => `<li>${R(x).replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>`;
@@ -414,7 +437,7 @@ function viewCredits() {
   frag.append(head('Credits', '#/techniques'));
   const seen = new Map();
   for (const p of data.problems) if (p.source.kind === 'mathnet') seen.set(p.source.competition, p.source.country);
-  frag.append($(`<div class="prose"><p>Olympiad problems and solutions from national and regional contests are adapted from <a href="https://mathnet.mit.edu">MathNet</a> (Alshammari et al., ICLR 2026, CC BY 4.0). Rights asserted by national teams or contest organizers remain with them. Hints and rewritten solutions are by this project. Other problems are original.</p><ul>${[...seen].map(([c, k]) => `<li>${[c, k].filter((x, i, a) => a.indexOf(x) === i).join(', ')}</li>`).join('')}</ul></div>`));
+  frag.append($(`<div class="prose"><p><a href="/terms">Terms</a> · <a href="/refund">Refunds</a> · <a href="/privacy">Privacy</a></p><p>Olympiad problems and solutions from national and regional contests are adapted from <a href="https://mathnet.mit.edu">MathNet</a> (Alshammari et al., ICLR 2026, CC BY 4.0). Rights asserted by national teams or contest organizers remain with them. Hints and rewritten solutions are by this project. Other problems are original.</p><ul>${[...seen].map(([c, k]) => `<li>${[c, k].filter((x, i, a) => a.indexOf(x) === i).join(', ')}</li>`).join('')}</ul></div>`));
   return frag;
 }
 
@@ -441,17 +464,39 @@ function render() {
   window.scrollTo(0, 0);
 }
 
-async function boot() {
-  S = load();
-  for (const [id, w] of Object.entries(S.w || {})) if (!w.s?.length && !(w.l || []).some((x) => x)) delete S.w[id];
-  data = await (await fetch('/data.json')).json();
+// free content ships with the app; the rest arrives from the server for buyers (or for everyone while buying is off)
+function use(full) {
+  const have = new Set(free.problems.map((p) => p.id));
+  data = full
+    ? { techniques: full.techniques, problems: [...free.problems, ...full.problems.filter((p) => !have.has(p.id))] }
+    : free;
+  for (const o of [tech, names, byId]) for (const k of Object.keys(o)) delete o[k];
   for (const t of data.techniques) {
     tech[t.id] = t;
     names[t.id] = t.name;
   }
   for (const p of data.problems) byId[p.id] = p;
+}
+
+async function boot() {
+  S = load();
+  for (const [id, w] of Object.entries(S.w || {})) if (!w.s?.length && !(w.l || []).some((x) => x)) delete S.w[id];
+  free = await (await fetch('/data.json')).json();
+  let ready = false;
+  pay = createPay({
+    onChange: (full, stateChanged) => {
+      use(full);
+      if (ready && stateChanged) render();
+    },
+  });
+  use(pay.cached());
+  // first visit: wait briefly so the first problem is picked from everything this visitor can open
+  const first = pay.refresh();
+  if (!pay.cached()) await Promise.race([first, new Promise((r) => setTimeout(r, 2500))]);
+  ready = true;
   window.addEventListener('hashchange', render);
   render();
+  pay.resume();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 

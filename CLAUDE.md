@@ -1,6 +1,6 @@
 # Math Olympiad
 
-Mobile-first static web app: math-olympiad flashcards + built-in technique textbook. Modeled on the user's chess tactics tutor. Free, non-commercial. Deploy: Cloudflare Workers static assets, math.olympiad.vighneshrege.com, repo Vighnesh-Rege-LLC/math-olympiad.
+Mobile-first static web app: math-olympiad flashcards + built-in technique textbook. Modeled on the user's chess tactics tutor. One-time purchase ($9, Paddle) unlocks technique chapters and most original problems; MathNet-derived problems stay free. Deploy: Cloudflare Workers static assets, math.olympiad.vighneshrege.com, repo Vighnesh-Rege-LLC/math-olympiad.
 
 ## Working style
 - Terse. No step-by-step narration. No feature bloat. No UI strings that explain features; orientation cues and one-time first-run cues only.
@@ -50,6 +50,7 @@ Mobile-first static web app: math-olympiad flashcards + built-in technique textb
 - Live at https://math.olympiad.vighneshrege.com (Cloudflare Workers, auto-deploys on push to `main`). Personal use for now.
 - Content: 28 technique chapters, problems in batches. Batch log, the batch procedure and open items are in `pipeline/BATCHES.md`. Writer instructions are in `pipeline/BATCH_BRIEF.md`.
 - UI (decided): dotted-notebook theme, grouped technique tiles with sticky-note pills, speedometer difficulty (Warm-up / Adaptive / Challenging / Olympiad), History from the clock icon, iPhone safe areas handled in `src/style.css`. Problem screen: header = title, difficulty pill, History, Hint bulb (overlay with the hint ladder, tap outside or the bulb to close), Done check (menu: Got it / Show again later / Struggled). The question is height-capped and compacts when the pad scrolls. Working area (`src/pad.js`) fills the rest: Draw | Type icons plus a one-line toolbar; one finger or pen draws, two fingers scroll a tall page; typed math lines via MathLive (lazy-loaded from `/mathlive/`, pull-up math keyboard). Work is saved per problem in localStorage (`S.w`).
+- Paywall: Cloudflare Worker + D1 + Paddle (sandbox) + Resend email codes; see `deploy/README.md`. `npm test` runs unit and browser tests.
 - Pending: reply from the MathNet maintainer about copyright-asserting contests; local-model benchmark when the new Mac arrives.
 - Final scale target changed: the plan was 1,500 problems; after batch 2 (212 problems live) the user chose to stop large batches. Add more later with `pipeline/BATCHES.md`.
 
