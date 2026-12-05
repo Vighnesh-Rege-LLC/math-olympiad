@@ -6,8 +6,8 @@ const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-t
 const getMode = () => { try { return JSON.parse(localStorage.getItem(MODE)) || 'actual'; } catch { return 'actual'; } };
 const setMode = (v) => { try { v === 'actual' ? localStorage.removeItem(MODE) : localStorage.setItem(MODE, JSON.stringify(v)); } catch {} };
 
-function signIn(email) {
-  M.innerHTML = `<h1>Admin</h1><form novalidate>${email
+function signIn(email, me) {
+  M.innerHTML = `<h1>Admin</h1>${!email && me?.google ? '<a class="btn" href="/auth/google">Continue with Google</a>' : ''}<form novalidate>${email
     ? `<p class="mut">If this is the owner address, a code is on its way to ${esc(email)}.</p><input inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code">`
     : '<input type="email" autocomplete="email" aria-label="Email" placeholder="you@example.com">'}
     <button class="btn primary">${email ? 'Verify' : 'Send code'}</button><p class="mut" role="status"></p></form>`;
@@ -17,14 +17,14 @@ function signIn(email) {
     const say = (t) => (M.querySelector('[role="status"]').textContent = t);
     const r = await (email ? post('/api/auth/verify', { email, code: v }) : post('/api/auth/code', { email: v })).catch(() => null);
     if (!r?.ok) return say(r?.status === 503 ? 'Email sign-in is not set up yet.' : r?.status === 429 ? 'Too many tries. Wait a little.' : 'That did not work.');
-    email ? load() : signIn(v);
+    email ? load() : signIn(v, me);
   };
 }
 
 async function load() {
   const me = await fetch('/api/me', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
   if (!me) return (M.innerHTML = '<h1>Admin</h1><p class="mut">Could not reach the server.</p>');
-  if (!me.user) return signIn('');
+  if (!me.user) return signIn('', me);
   if (!me.owner) return (M.innerHTML = '<h1>Not found</h1><p><a href="/">Open the app</a></p>');
   const d = await fetch('/api/admin', { cache: 'no-store' }).then((r) => r.json());
   const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });

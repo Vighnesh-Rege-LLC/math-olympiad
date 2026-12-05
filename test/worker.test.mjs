@@ -159,3 +159,30 @@ test('sync: needs sign-in, versioned writes, size limit; deleting the account ke
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM progress').get().n, 0);
   assert.equal(rows().length, 1);
 });
+
+test('Google sign-in: PKCE round trip, one account per email, bad state and audience rejected', async () => {
+  Object.assign(env, { GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 's', GOOGLE_TOKEN_URL: 'http://google.test/token' });
+  const claims = { aud: 'cid', email: 'Buyer@Example.com', email_verified: true };
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (u, init) => (String(u).startsWith('http://google.test')
+    ? new Response(JSON.stringify({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y` }))
+    : inner(u, init));
+  const get = (path, cookie = '') => worker.fetch(new Request('https://app.test' + path, { headers: { cookie } }), env);
+  const start = await get('/auth/google');
+  const to = new URL(start.headers.get('location'));
+  assert.equal(to.searchParams.get('redirect_uri'), 'https://app.test/auth/google/callback');
+  assert.equal(to.searchParams.get('code_challenge_method'), 'S256');
+  const oauth = start.headers.get('set-cookie').split(';')[0];
+  const finish = (state) => get(`/auth/google/callback?code=c&state=${state}`, oauth);
+  assert.equal((await finish('wrong')).headers.get('location'), '/?auth=error');
+  claims.aud = 'other';
+  assert.equal((await finish(to.searchParams.get('state'))).headers.get('location'), '/?auth=error');
+  claims.aud = 'cid';
+  const done = await finish(to.searchParams.get('state'));
+  assert.equal(done.headers.get('location'), '/?s=1');
+  const session = done.headers.getSetCookie().find((c) => c.startsWith('mo_session=')).split(';')[0];
+  await hook('transaction.completed', txn(txnId(1)));
+  assert.equal((await call('/api/me', { headers: { cookie: session } })).body.paid, true);
+  await signIn('buyer@example.com');
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM users').get().n, 1);
+});

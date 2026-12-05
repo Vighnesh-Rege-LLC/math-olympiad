@@ -203,7 +203,7 @@ export function createPay({ onChange, onUser }) {
   function wrongEmail(have, paidWith, txn) {
     const el = sheet('wrongemail', `<h2>Paid with a different email</h2>
       <p>You paid with <b>${esc(paidWith)}</b> but are signed in as <b>${esc(have)}</b>. Sign in with the payment email to unlock.</p>
-      <button class="btn primary" data-act="code" type="button">Email a code to ${esc(paidWith)}</button>${later}${ref(txn)}`);
+      <button class="btn primary" data-act="code" type="button">Email a code to ${esc(paidWith)}</button>${googleButton()}${later}${ref(txn)}`);
     on(el, 'code', () => requestCode(paidWith, el));
   }
 
@@ -216,8 +216,10 @@ export function createPay({ onChange, onUser }) {
     if (!err) el.append((err = Object.assign(document.createElement('p'), { className: 'err' })));
     err.textContent = failText(status);
   }
+  const googleButton = () => (me?.google ? '<a class="btn google" href="/auth/google">Continue with Google</a>' : '');
   function signIn(email) {
-    const el = sheet('signin', `<h2>Sign in</h2><p>Use the email you paid with.</p>
+    if (me && !me.emailCode) return void sheet('signin', `<h2>Sign in</h2>${googleButton()}${later}`);
+    const el = sheet('signin', `<h2>Sign in</h2>${googleButton()}<p>${me?.google ? 'Or get a code at' : 'Use'} the email you paid with.</p>
       <form novalidate><input type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-label="Email" value="${esc(email)}">
       <p class="err" role="status"></p><button class="btn primary">Send code</button></form>${later}`);
     el.querySelector('form').onsubmit = (ev) => {
@@ -253,7 +255,7 @@ export function createPay({ onChange, onUser }) {
     await refresh();
   }
   function accountEl() {
-    if (!me?.paddle && !me?.user) return null;
+    if (!me?.paddle && !me?.user && !me?.google) return null;
     const box = document.createElement('div');
     box.className = 'account';
     box.innerHTML = me.user
@@ -278,6 +280,14 @@ export function createPay({ onChange, onUser }) {
   }
   // a payment that was still unconfirmed when the page closed
   function resume() {
+    const q = new URLSearchParams(location.search);
+    if (q.has('s') || q.has('auth')) {
+      history.replaceState(history.state, '', location.pathname + location.hash);
+      if (q.get('auth') === 'error') {
+        sheet('authfail', `<h2>Sign-in did not work</h2><a class="btn primary google" href="/auth/google">Try Google again</a>${later}`);
+        return;
+      }
+    }
     const p = read(PENDING);
     if (p && me?.paddle && !me.paid) confirm(p);
   }

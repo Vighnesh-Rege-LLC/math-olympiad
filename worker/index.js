@@ -4,6 +4,9 @@ import paidContent from './paid.json' with { type: 'json' };
 
 const enc = new TextEncoder();
 const SESS = 'mo_session';
+const OAUTH = 'mo_oauth';
+const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const DAY = 864e5;
 const MAX_BLOB = 300000;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -14,8 +17,8 @@ const sha = async (s) => b64u(await crypto.subtle.digest('SHA-256', enc.encode(s
 const json = (o, status = 200, headers = {}) =>
   new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 const cookieOf = (req, name) => (req.headers.get('cookie') || '').match(new RegExp('(?:^|; )' + name + '=([^;]*)'))?.[1] || null;
-const setCookie = (url, val, maxAge) =>
-  `${SESS}=${val}; Path=/; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}; Max-Age=${maxAge}`;
+const setCookie = (url, val, maxAge, name = SESS) =>
+  `${name}=${val}; Path=/; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}; Max-Age=${maxAge}`;
 
 const paddleEnv = (env) => (env.PADDLE_ENV === 'live' ? 'live' : 'sandbox');
 // The paywall exists only when every part of buying and signing back in is set up. Until then the whole app is open.
@@ -36,6 +39,57 @@ export async function verifySignature(secret, header, body, now = Date.now()) {
 
 // The owner (secret OWNER_EMAIL) can sign in without buying, read the admin page and preview either state.
 const isOwner = (env, email) => !!env.OWNER_EMAIL && String(email || '').toLowerCase() === env.OWNER_EMAIL.toLowerCase();
+
+const googleOn = (env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+const signInOn = (env) => !!env.RESEND_API_KEY || googleOn(env);
+
+// One account per email, whichever way it signed in. Returns the session token.
+async function startSession(env, email) {
+  const now = Date.now();
+  const uid = await sha(email);
+  const token = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users(id,email,created_at) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING').bind(uid, email, now),
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now),
+    env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(await sha(token), uid, now + 90 * DAY),
+  ]);
+  return token;
+}
+
+// Google sign-in: OAuth code flow with PKCE, as in Chess Tutor.
+async function googleStart(env, url) {
+  const state = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  const verifier = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  const q = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + '/auth/google/callback', response_type: 'code', scope: 'openid email',
+    state, code_challenge: await sha(verifier), code_challenge_method: 'S256', prompt: 'select_account',
+  });
+  return new Response(null, { status: 302, headers: { location: (env.GOOGLE_AUTH_URL || GOOGLE_AUTH) + '?' + q, 'set-cookie': setCookie(url, state + '.' + verifier, 600, OAUTH), 'cache-control': 'no-store' } });
+}
+async function googleCallback(req, env, url) {
+  const back = (query, cookies) => {
+    const h = new Headers({ location: '/?' + query, 'cache-control': 'no-store' });
+    for (const c of [setCookie(url, '', 0, OAUTH), ...cookies]) h.append('set-cookie', c);
+    return new Response(null, { status: 302, headers: h });
+  };
+  const [state, verifier] = (cookieOf(req, OAUTH) || '').split('.');
+  const code = url.searchParams.get('code');
+  if (!state || !verifier || !code || url.searchParams.get('state') !== state) return back('auth=error', []);
+  try {
+    const r = await fetch(env.GOOGLE_TOKEN_URL || GOOGLE_TOKEN, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: url.origin + '/auth/google/callback', grant_type: 'authorization_code', code_verifier: verifier }),
+    });
+    if (!r.ok) return back('auth=error', []);
+    // the id_token comes straight from Google's token endpoint over TLS, so its claims need no signature check (OIDC core 3.1.3.7)
+    const part = (await r.json()).id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (x) => x.charCodeAt(0))));
+    if (c.aud !== env.GOOGLE_CLIENT_ID || !c.email || c.email_verified === false) return back('auth=error', []);
+    return back('s=1', [setCookie(url, await startSession(env, String(c.email).toLowerCase()), 90 * 86400)]);
+  } catch {
+    return back('auth=error', []);
+  }
+}
 
 async function userOf(req, env) {
   const t = cookieOf(req, SESS);
@@ -152,15 +206,8 @@ async function codeVerify(req, env, url) {
     await env.DB.prepare('UPDATE login_codes SET attempts=attempts+1 WHERE id=?').bind(row.id).run();
     return bad();
   }
-  const now = Date.now();
-  const uid = await sha(email);
-  const token = b64u(crypto.getRandomValues(new Uint8Array(32)));
-  await env.DB.batch([
-    env.DB.prepare('UPDATE login_codes SET expires_at=0 WHERE email=?').bind(email),
-    env.DB.prepare('INSERT INTO users(id,email,created_at) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING').bind(uid, email, now),
-    env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now),
-    env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(await sha(token), uid, now + 90 * DAY),
-  ]);
+  await env.DB.prepare('UPDATE login_codes SET expires_at=0 WHERE email=?').bind(email).run();
+  const token = await startSession(env, email);
   return json({ ok: true }, 200, { 'set-cookie': setCookie(url, token, 90 * 86400) });
 }
 
@@ -191,11 +238,18 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
+    if (p.startsWith('/auth/')) {
+      if (!googleOn(env)) return json({ error: 'not configured' }, 503);
+      if (req.method === 'GET' && p === '/auth/google') return googleStart(env, url);
+      if (req.method === 'GET' && p === '/auth/google/callback') return googleCallback(req, env, url);
+      return json({ error: 'not found' }, 404);
+    }
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
     const on = configured(env);
-    const mail = !!env.RESEND_API_KEY; // sign-in works as soon as email does, even before buying is set up
+    const mail = !!env.RESEND_API_KEY;
+    const signed = signInOn(env); // sign-in works as soon as Google or email does, even before buying is set up
     if (p === '/api/sync' || p === '/api/account') {
-      const user = mail ? await userOf(req, env) : null;
+      const user = signed ? await userOf(req, env) : null;
       if (!user) return json({ error: 'unauthorized' }, 401);
       if (req.method !== 'GET' && req.headers.get('x-tt') !== '1') return json({ error: 'forbidden' }, 403);
       if (p === '/api/sync' && (req.method === 'GET' || req.method === 'PUT')) return sync(req, env, user);
@@ -207,7 +261,7 @@ export default {
       return json({ error: 'not found' }, 404);
     }
     if (req.method === 'GET') {
-      const user = mail ? await userOf(req, env) : null;
+      const user = signed ? await userOf(req, env) : null;
       const owner = !!user && isOwner(env, user.email);
       if (p === '/api/admin') return owner ? adminSummary(env) : json({ error: 'not found' }, 404);
       if (p !== '/api/me' && p !== '/api/full') return json({ error: 'not found' }, 404);
@@ -215,13 +269,13 @@ export default {
       const access = !on || paid;
       if (p === '/api/full') return access || owner ? json(paidContent) : json({ error: 'locked' }, 403);
       return json({
-        user: user ? { email: user.email } : null, owner, paid, access, version: paidContent.v,
+        user: user ? { email: user.email } : null, owner, google: googleOn(env), emailCode: mail, paid, access, version: paidContent.v,
         paddle: on ? { token: env.PADDLE_CLIENT_TOKEN, price: env.PADDLE_PRICE_ID, env: paddleEnv(env), label: env.PRICE_LABEL } : null,
       });
     }
     if (req.method !== 'POST') return json({ error: 'not found' }, 404);
     const buying = p.startsWith('/api/paddle/');
-    if (buying ? !on : !mail) return json({ error: 'not configured' }, 503);
+    if (buying ? !on : p === '/api/auth/logout' ? !signed : !mail) return json({ error: 'not configured' }, 503);
     if (p === '/api/paddle/webhook') return webhook(req, env);
     // state-changing calls need the custom header, which a cross-site form cannot send
     if (req.headers.get('x-tt') !== '1') return json({ error: 'forbidden' }, 403);

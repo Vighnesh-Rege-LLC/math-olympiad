@@ -280,3 +280,4 @@ math-field::part(virtual-keyboard-toggle), math-field::part(menu-toggle) { displ
 .spin { width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--ink); animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .account a.linkbtn { display: inline-flex; align-items: center; }
+.sheet a.btn, main a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }

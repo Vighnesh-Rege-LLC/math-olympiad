@@ -23,11 +23,13 @@ export async function startApp(env = {}, port = 0) {
   const { default: worker } = await import('../worker/index.js');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
-    if (url.pathname.startsWith('/api/')) {
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) {
       const chunks = [];
       for await (const c of req) chunks.push(c);
       const r = await worker.fetch(new Request(url, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env);
-      res.writeHead(r.status, Object.fromEntries(r.headers));
+      const headers = Object.fromEntries(r.headers);
+      if (r.headers.getSetCookie().length) headers['set-cookie'] = r.headers.getSetCookie();
+      res.writeHead(r.status, headers);
       return res.end(Buffer.from(await r.arrayBuffer()));
     }
     let p = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');

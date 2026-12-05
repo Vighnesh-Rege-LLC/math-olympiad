@@ -6,16 +6,16 @@
   "workers_dev": false,
   "preview_urls": false,
   // npm run build writes dist/ and worker/paid.json (the locked content).
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/auth/*"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "math-olympiad", "database_id": "7f998ba0-cc33-44e3-ad60-288fe4cbefea", "migrations_dir": "migrations" }
   ],
   // Secrets (wrangler secret put): PADDLE_CLIENT_TOKEN, PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, RESEND_API_KEY,
-  // and OWNER_EMAIL (admin page at /admin).
+  // OWNER_EMAIL (admin page at /admin), GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (Google sign-in).
   // The paywall appears only once all four and PADDLE_PRICE_ID are set.
   "vars": {
     "PADDLE_ENV": "sandbox",
-    "PADDLE_PRICE_ID": "",
+    "PADDLE_PRICE_ID": "pri_01m9382bzgtbyhv4e4ngf6sdc5",
     "PRICE_LABEL": "$9",
     // Sign-in emails per day. Keep low: the Resend quota is shared with other apps.
     "CODE_DAILY_CAP": "20",

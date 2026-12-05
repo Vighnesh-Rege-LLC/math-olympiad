@@ -171,3 +171,13 @@ test('progress follows the account to a second device; written work and content 
   expect(Object.keys(blob).sort()).toEqual(['cue', 'knob', 'knobAt', 'level', 'p', 'seq', 't']);
   await other.close();
 });
+
+test('Google button appears when configured, even before buying is on; a failed sign-in shows a sheet', async ({ page }) => {
+  Object.assign(env, { GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 's', RESEND_API_KEY: '' });
+  await page.goto(app.url + '/#/techniques');
+  await page.locator('.account button').click();
+  await expect(sheet(page, 'signin').locator('a[href="/auth/google"]')).toBeVisible();
+  await expect(sheet(page, 'signin').locator('input')).toHaveCount(0);
+  await page.goto(app.url + '/auth/google/callback?code=x&state=y');
+  await expect(sheet(page, 'authfail')).toBeVisible();
+});
