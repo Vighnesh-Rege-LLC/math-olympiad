@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Admin · Math Olympiad</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 24px) 18px 48px;display:flex;flex-direction:column;gap:14px}
+h1{font:600 30px var(--serif);margin:0}h2{font:700 24px var(--hand);margin:10px 0 0}
+.card{background:var(--surface);border:1.5px solid var(--ink);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.card .btn{flex:none}
+.modes{display:flex;gap:8px}.modes button[aria-pressed="true"]{background:var(--ink);color:var(--accent-ink)}
+input{min-height:48px;padding:0 12px;font:500 17px var(--sans);border:1.5px solid var(--ink);border-radius:12px;background:var(--bg);color:var(--ink);width:100%}
+form{display:flex;flex-direction:column;gap:10px}.mut{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<main id="m"></main>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

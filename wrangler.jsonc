@@ -10,7 +10,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "math-olympiad", "database_id": "7f998ba0-cc33-44e3-ad60-288fe4cbefea", "migrations_dir": "migrations" }
   ],
-  // Secrets (wrangler secret put): PADDLE_CLIENT_TOKEN, PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, RESEND_API_KEY.
+  // Secrets (wrangler secret put): PADDLE_CLIENT_TOKEN, PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, RESEND_API_KEY,
+  // and OWNER_EMAIL (admin page at /admin).
   // The paywall appears only once all four and PADDLE_PRICE_ID are set.
   "vars": {
     "PADDLE_ENV": "sandbox",

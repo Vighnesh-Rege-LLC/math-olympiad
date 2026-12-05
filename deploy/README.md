@@ -8,6 +8,9 @@ Free: every MathNet-derived problem and the 30 easiest originals (`build.mjs`). 
 It appears only when `PADDLE_PRICE_ID` (in `wrangler.jsonc`) and the secrets `PADDLE_CLIENT_TOKEN`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `RESEND_API_KEY` are all set. Otherwise everything is open.
 Secrets: `npx wrangler secret put NAME --name math-olympiad`.
 
+## Admin
+`/admin`, owner only (secret `OWNER_EMAIL`; needs `RESEND_API_KEY` for the sign-in code). View the app as Actual, Free or Paid on that browser, and see setup state and purchases.
+
 ## Shared with Chess Tutor
 One Paddle account and one Resend account serve both apps. Only add new items: never edit, rotate or delete Chess Tutor's webhook, API key, client token, price or Default payment link (set the link only if it is empty). `CODE_DAILY_CAP` keeps this app from using up the email quota.
 

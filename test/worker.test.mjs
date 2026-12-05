@@ -121,3 +121,23 @@ test('without secrets there is no paywall and everything is open', async () => {
   assert.equal((await call('/api/full')).status, 200);
   assert.equal((await post('/api/paddle/claim', { txn: txnId(1) })).status, 503);
 });
+
+test('owner: signs in without buying, even before buying is set up; admin is hidden from everyone else', async () => {
+  env.OWNER_EMAIL = 'Owner@example.com';
+  env.CODE_DAILY_CAP = '0';
+  delete env.PADDLE_PRICE_ID;
+  const me = await signIn('owner@example.com');
+  assert.equal((await call('/api/me', { headers: me })).body.owner, true);
+  assert.equal((await call('/api/admin', { headers: me })).body.setup.PADDLE_PRICE_ID, false);
+  assert.equal((await call('/api/admin')).status, 404);
+});
+
+test('a buyer who is not the owner cannot read admin', async () => {
+  env.OWNER_EMAIL = 'owner@example.com';
+  await hook('transaction.completed', txn(txnId(1)));
+  const me = await signIn('buyer@example.com');
+  assert.equal((await call('/api/me', { headers: me })).body.owner, false);
+  assert.equal((await call('/api/admin', { headers: me })).status, 404);
+  env.PADDLE_PRICE_ID = 'pri_x';
+  assert.equal((await call('/api/full')).status, 403);
+});

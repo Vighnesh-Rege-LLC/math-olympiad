@@ -3,6 +3,7 @@
 const FULL = 'olympiad-tutor:full';
 const PENDING = 'olympiad-tutor:pending';
 const TRIES = 20;
+const MODE = 'olympiad-tutor:mode'; // owner's preview switch, set on /admin: 'free' or 'paid'
 
 const read = (k) => {
   try { return JSON.parse(localStorage.getItem(k)); } catch { return null; }
@@ -21,6 +22,14 @@ export function createPay({ onChange }) {
   let paddleReady = null;
   let run = 0;
 
+  // what this browser shows: the real state, unless the owner is previewing the other one
+  const mode = () => read(MODE);
+  const view = () => {
+    if (mode() === 'free') return null;
+    if (mode() === 'paid' || !me) return full;
+    return me.access ? full : null; // the owner holds the content even when not a buyer
+  };
+
   async function refresh() {
     if (!navigator.onLine) return null; // offline: keep what is cached
     try {
@@ -28,19 +37,21 @@ export function createPay({ onChange }) {
       if (!r.ok) return null;
       const next = await r.json();
       let got = null;
-      if (next.access && full?.v === next.version) got = full;
-      else if (next.access) {
+      const may = next.access || next.owner;
+      if (may && full?.v === next.version) got = full;
+      else if (may) {
         const f = await fetch('/api/full', { credentials: 'same-origin', cache: 'no-store' });
         got = f.ok ? await f.json() : full;
       }
       me = next;
+      if (!me.owner) write(MODE, null);
       full = got;
       write(FULL, full);
       if (me.paid) write(PENDING, null);
-      const key = JSON.stringify([!!full, !!me.paddle, me.paid, me.user?.email]);
+      const key = JSON.stringify([!!view(), !!me.paddle, me.paid, me.user?.email, mode()]);
       const changed = key !== state;
       state = key;
-      onChange(full, changed);
+      onChange(view(), changed);
       return me;
     } catch {
       return null; // offline: keep what is cached
@@ -50,7 +61,10 @@ export function createPay({ onChange }) {
 
   window.addEventListener('online', refresh);
 
-  const locked = () => !!me?.paddle && !me.paid;
+  const locked = () => {
+    if (me?.owner && mode()) return mode() === 'free';
+    return !!me?.paddle && !me.paid;
+  };
 
   // ---- sheets
   function close() {
@@ -82,7 +96,7 @@ export function createPay({ onChange }) {
   const ref = (txn) => (txn ? `<p class="fine">Reference: ${esc(txn)}</p>` : '');
 
   function openUnlock() {
-    if (!me?.paddle) return;
+    if (!me?.paddle) return void sheet('unset', `<h2>Buying is not set up yet</h2>${later}`);
     const el = sheet('unlock', `<h2>Unlock everything</h2>
       <p>All technique chapters and every problem.</p>
       <p><span class="price">${esc(me.paddle.label)}</span> one time</p>
@@ -156,6 +170,7 @@ export function createPay({ onChange }) {
       } catch {}
       if (mine !== run) return;
       if (paid) {
+        write(MODE, null); // a real purchase ends any preview
         const now = await refresh();
         if (mine !== run) return;
         if (now?.paid) return done();
@@ -236,11 +251,11 @@ export function createPay({ onChange }) {
     await refresh();
   }
   function accountEl() {
-    if (!me?.paddle) return null;
+    if (!me?.paddle && !me?.user) return null;
     const box = document.createElement('div');
     box.className = 'account';
     box.innerHTML = me.user
-      ? `<span>${esc(me.user.email)}</span><button class="linkbtn" type="button">Sign out</button>`
+      ? `<span>${esc(me.user.email)}</span>${me.owner ? `<a class="linkbtn" href="/admin">Admin${mode() ? ` · viewing as ${mode()}` : ''}</a>` : ''}<button class="linkbtn" type="button">Sign out</button>`
       : '<button class="linkbtn" type="button">Sign in</button>';
     box.querySelector('button').onclick = me.user ? signOut : () => signIn('');
     return box;
@@ -248,8 +263,8 @@ export function createPay({ onChange }) {
   // a payment that was still unconfirmed when the page closed
   function resume() {
     const p = read(PENDING);
-    if (p && locked()) confirm(p);
+    if (p && me?.paddle && !me.paid) confirm(p);
   }
 
-  return { refresh, resume, openUnlock, locked, accountEl, cached: () => full };
+  return { refresh, resume, openUnlock, locked, accountEl, cached: view };
 }

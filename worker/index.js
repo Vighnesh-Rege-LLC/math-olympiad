@@ -33,6 +33,9 @@ export async function verifySignature(secret, header, body, now = Date.now()) {
   return sigs.some((s) => s.length === want.length && [...s].reduce((a, c, i) => a | (c.charCodeAt(0) ^ want.charCodeAt(i)), 0) === 0);
 }
 
+// The owner (secret OWNER_EMAIL) can sign in without buying, read the admin page and preview either state.
+const isOwner = (env, email) => !!env.OWNER_EMAIL && String(email || '').toLowerCase() === env.OWNER_EMAIL.toLowerCase();
+
 async function userOf(req, env) {
   const t = cookieOf(req, SESS);
   if (!t) return null;
@@ -129,9 +132,10 @@ async function codeRequest(req, env) {
   const now = Date.now();
   const day = await env.DB.prepare("SELECT SUM(ip=? AND ip<>'') i, COUNT(*) d FROM login_codes WHERE created_at>?").bind(ip, now - DAY).first();
   const hour = await env.DB.prepare('SELECT COUNT(*) n FROM login_codes WHERE email=? AND created_at>?').bind(email, now - 3600e3).first();
-  if (hour.n >= 5 || (day.i || 0) >= 20 || day.d >= dailyCap(env)) return json({ error: 'too many' }, 429);
+  const owner = isOwner(env, email); // other people's sign-ups must not be able to use up the owner's code
+  if (hour.n >= 5 || (!owner && ((day.i || 0) >= 20 || day.d >= dailyCap(env)))) return json({ error: 'too many' }, 429);
   // always answer ok, so the response never reveals whether an email has bought
-  if ((await hasPaidEmail(env, email)) && !(await sendCode(env, email, ip))) return json({ error: 'send failed' }, 502);
+  if ((owner || (await hasPaidEmail(env, email))) && !(await sendCode(env, email, ip))) return json({ error: 'send failed' }, 502);
   return json({ ok: true });
 }
 
@@ -159,24 +163,35 @@ async function codeVerify(req, env, url) {
   return json({ ok: true }, 200, { 'set-cookie': setCookie(url, token, 90 * 86400) });
 }
 
+async function adminSummary(env) {
+  const { results } = await env.DB.prepare('SELECT txn_id,email,env,status,amount,currency,created_at,refunded_at FROM purchases ORDER BY created_at DESC LIMIT 100').all();
+  const setup = Object.fromEntries(['PADDLE_PRICE_ID', 'PADDLE_CLIENT_TOKEN', 'PADDLE_API_KEY', 'PADDLE_WEBHOOK_SECRET', 'RESEND_API_KEY'].map((k) => [k, !!env[k]]));
+  return json({ paywall: configured(env), env: paddleEnv(env), setup, purchases: results });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
     const on = configured(env);
-    if (req.method === 'GET' && (p === '/api/me' || p === '/api/full')) {
-      const user = on ? await userOf(req, env) : null;
-      const paid = !!user && (await hasPaidEmail(env, user.email));
+    const mail = !!env.RESEND_API_KEY; // sign-in works as soon as email does, even before buying is set up
+    if (req.method === 'GET') {
+      const user = mail ? await userOf(req, env) : null;
+      const owner = !!user && isOwner(env, user.email);
+      if (p === '/api/admin') return owner ? adminSummary(env) : json({ error: 'not found' }, 404);
+      if (p !== '/api/me' && p !== '/api/full') return json({ error: 'not found' }, 404);
+      const paid = on && !!user && (await hasPaidEmail(env, user.email));
       const access = !on || paid;
-      if (p === '/api/full') return access ? json(paidContent) : json({ error: 'locked' }, 403);
+      if (p === '/api/full') return access || owner ? json(paidContent) : json({ error: 'locked' }, 403);
       return json({
-        user: user ? { email: user.email } : null, paid, access, version: paidContent.v,
+        user: user ? { email: user.email } : null, owner, paid, access, version: paidContent.v,
         paddle: on ? { token: env.PADDLE_CLIENT_TOKEN, price: env.PADDLE_PRICE_ID, env: paddleEnv(env), label: env.PRICE_LABEL } : null,
       });
     }
-    if (!on) return json({ error: 'not configured' }, 503);
     if (req.method !== 'POST') return json({ error: 'not found' }, 404);
+    const buying = p.startsWith('/api/paddle/');
+    if (buying ? !on : !mail) return json({ error: 'not configured' }, 503);
     if (p === '/api/paddle/webhook') return webhook(req, env);
     // state-changing calls need the custom header, which a cross-site form cannot send
     if (req.headers.get('x-tt') !== '1') return json({ error: 'forbidden' }, 403);

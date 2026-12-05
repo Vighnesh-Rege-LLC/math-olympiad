@@ -111,3 +111,26 @@ test('checkout error shows a sheet; legal pages open', async ({ page }) => {
     await expect(page.locator('h1')).toBeVisible();
   }
 });
+
+for (const paywall of [true, false]) {
+  test(`owner previews free and paid from the admin page (paywall ${paywall ? 'on' : 'off'})`, async ({ page }) => {
+    env.OWNER_EMAIL = 'owner@example.com';
+    if (!paywall) env.PADDLE_PRICE_ID = '';
+    await page.goto(app.url + '/admin');
+    await page.locator('input').fill('owner@example.com');
+    await page.locator('form button').click();
+    await expect(page.locator('input[inputmode="numeric"]')).toBeVisible();
+    await page.locator('input').fill(m.mail.at(-1).code);
+    await page.locator('form button').click();
+    const view = async (mode, locks) => {
+      await page.goto(app.url + '/admin');
+      await page.locator(`[data-m="${mode}"]`).click();
+      await page.goto(app.url + '/#/techniques');
+      await expect(page.locator('.account a')).toBeVisible();
+      await expect(page.locator('.tile .lock')).toHaveCount(locks);
+    };
+    await view('free', 28);
+    await view('paid', 0);
+    await view('actual', paywall ? 28 : 0);
+  });
+}

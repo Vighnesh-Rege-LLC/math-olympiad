@@ -54,7 +54,7 @@ const hash = createHash('sha1');
 for (const f of files.sort()) hash.update(readFileSync(join(out, f)));
 const version = hash.digest('hex').slice(0, 10);
 // legal pages are served by address without .html, so they stay out of the offline precache
-for (const f of ['/terms.html', '/refund.html', '/privacy.html']) files.splice(files.indexOf(f), 1);
+for (const f of ['/terms.html', '/refund.html', '/privacy.html', '/admin.html']) files.splice(files.indexOf(f), 1);
 const sw = readFileSync('src/sw.template.js', 'utf8')
   .replace('__VERSION__', version)
   .replace('__FILES__', JSON.stringify(['/', ...files]));
