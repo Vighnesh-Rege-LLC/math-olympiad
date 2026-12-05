@@ -29,4 +29,4 @@ IDs: originals `o01...`, MathNet `m01...`. Batch 1 used o37-o86 and m25-m74. Bat
 ## Open items
 - **MathNet copyright list.** Emailed shaden@mit.edu on 2026-10-31 asking which contests assert copyright (v0 parquet lacks `booklet_source`). When answered, drop those contests' problems (`grep -l` the competition in `data/problems/`) and rebuild. Until then the app is for personal use only; see `LICENSES.md`.
 - **Local model.** Planned: when the M3/M4 16 GB Mac arrives, benchmark Qwen 3.5 9B, Qwen3 8B and DeepSeek-R1-Distill-14B (MLX) on the 60 pilot problems, whose solutions are verified. Use a local model only for tagging, hint drafts from checked solutions and easy first drafts that code verifies. Never for unverified proofs.
-- **Cloudflare.** Worker `math-olympiad` via Workers Builds from GitHub `Vighnesh-Rege-LLC/math-olympiad`, custom domain `math.olympiad.apps.vighneshrege.com` (see `wrangler.jsonc`).
+- **Cloudflare.** Worker `math-olympiad` via Workers Builds from GitHub `Vighnesh-Rege-LLC/math-olympiad`, custom domain `math.olympiad.vighneshrege.com` (see `wrangler.jsonc`).

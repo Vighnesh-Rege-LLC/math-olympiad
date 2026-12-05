@@ -3,5 +3,9 @@
   "name": "math-olympiad",
   "compatibility_date": "2026-10-01",
   "assets": { "directory": "./dist" },
-  "routes": [{ "pattern": "math.olympiad.apps.vighneshrege.com", "custom_domain": true }]
+  "routes": [
+    { "pattern": "math.olympiad.vighneshrege.com", "custom_domain": true },
+    // Old address: kept only so it can redirect to the new one.
+    { "pattern": "math.olympiad.apps.vighneshrege.com", "custom_domain": true }
+  ]
 }

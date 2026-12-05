@@ -1,13 +1,13 @@
 # Status
 
-Updated: 2026-11-24
+Updated: 2026-12-05
 
 ## Done
+- Moved to math.olympiad.vighneshrege.com; old .apps address redirects and carries progress
 - Added STATUS.md and the rule to keep it current
 - Problem screen v2: header icons, hint overlay, Done menu, one-line toolbar, scrollable pad, collapsing question
 - Working area: draw and type on one surface, MathLive math keyboard, hint sheet
 - Batch 2: 212 problems live (59 new, harder and thin techniques), batch log and resume notes
-- Batch 1: 153 problems, verified and critic-reviewed; live at math.olympiad.apps.vighneshrege.com (auto-deploys on push to main)
 
 ## In progress
 - Nothing. Working tree is clean. Large batches are paused (user's choice after batch 2).
